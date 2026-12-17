@@ -255,6 +255,7 @@ function updateMicGain() {
   } catch {
   }
   if (state.audio?.micGain) state.audio.micGain.gain.value = dbToGain(db);
+  if (state.session?.capture) state.session.capture.micGainDb = db;
 }
 
 function savedMicGainDb() {
@@ -515,6 +516,7 @@ async function startRecording() {
         ...state.capture,
         displayStream: undefined,
         micStream: undefined,
+        micGainDb: currentMicGainDb(),
       },
     };
     state.chunkIndex = 0;
@@ -615,7 +617,7 @@ async function stopRecording(reason = 'user') {
     const chunks = session ? await getChunks(session.id) : [];
     if (!session || chunks.length === 0) throw new Error('No audio chunks were recorded');
 
-    const capture = { ...session.capture, micGainDb: currentMicGainDb() };
+    const capture = { ...session.capture };
     const blob = new Blob(chunks.map((chunk) => chunk.blob), { type: session.mimeType });
     const extension = session.mimeType.includes('mp4') ? 'm4a' : 'webm';
     const baseName = recordingBaseName({ title: session.title, date: new Date(session.createdAt) });
