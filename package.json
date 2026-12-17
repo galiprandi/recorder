@@ -1,0 +1,13 @@
+{
+  "name": "recorder",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "🎙️ Recorder — local-first meeting audio capture for Chrome and Edge.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:json": "node scripts/test-json.mjs",
+    "check": "node --check src/main.js && node --check src/idb.js && node --check src/fs-access.js && node --check src/metadata.js && node --check src/pip.js && node --check src/utils.js",
+    "behavior": "npm run test:json && node scripts/compile-behavior.mjs"
+  }
+}

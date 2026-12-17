@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c100e">
+  <meta name="description" content="🎙️ Recorder — local-first meeting audio capture for Chrome and Edge.">
+  <title>🎙️ Recorder</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="brand" aria-label="🎙️ Recorder">
+        <img class="brand-icon" src="./icon.svg" alt="" aria-hidden="true">
+        <span class="brand-name">Recorder</span>
+      </div>
+      <span class="state-pill" id="statePill" data-state="idle">Idle</span>
+    </header>
+
+    <section class="unsupported" id="unsupported" hidden>
+      <h1>This browser cannot run 🎙️ Recorder</h1>
+      <p>Use a current desktop version of Chrome or Edge over HTTPS. Missing capabilities:</p>
+      <ul id="unsupportedList"></ul>
+    </section>
+
+    <main class="app" id="app">
+      <p class="purpose">Meeting audio, saved directly to your own folder. Nothing leaves this device.</p>
+
+      <section class="panel" aria-labelledby="setupTitle">
+        <div class="section-heading">
+          <h1 id="setupTitle">Capture setup</h1>
+          <span class="timer" id="timerValue" aria-label="Elapsed recording time">0:00</span>
+        </div>
+
+        <div class="field">
+          <label for="titleInput">Meeting title</label>
+          <input id="titleInput" type="text" autocomplete="off" maxlength="90" placeholder="Weekly product review">
+        </div>
+
+        <div class="folder-line">
+          <div>
+            <span class="label">Destination</span>
+            <strong id="folderName">No folder selected</strong>
+            <small id="destinationNote">Choose and authorize a local folder before recording.</small>
+          </div>
+          <div class="folder-actions">
+            <button class="button secondary" type="button" id="chooseFolder">Choose folder</button>
+            <button class="button secondary" type="button" id="authorizeFolder" hidden>Authorize folder</button>
+          </div>
+        </div>
+
+        <div class="field gain-field">
+          <div class="label-row">
+            <label for="micGain">Microphone gain</label>
+            <span id="micGainValue">+15 dB</span>
+          </div>
+          <input id="micGain" type="range" min="0" max="30" step="1" value="15">
+        </div>
+
+        <div class="meters" aria-label="Live audio levels">
+          <div class="meter-row">
+            <span class="meter-label">Mic</span>
+            <span class="meter-track" role="meter" aria-label="Microphone input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="meter-fill mic" id="meterMic"></span></span>
+          </div>
+          <div class="meter-row">
+            <span class="meter-label">Tab</span>
+            <span class="meter-track" role="meter" aria-label="Shared source input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="meter-fill tab" id="meterTab"></span></span>
+          </div>
+        </div>
+
+        <p class="warning" id="tabWarning" hidden>
+          The selected source did not provide tab/system audio. Start only if microphone-only is acceptable.
+        </p>
+
+        <div class="actions">
+          <button class="button secondary" type="button" id="prepareCapture">Prepare capture</button>
+          <button class="button primary" type="button" id="startRecording" hidden>Start</button>
+          <button class="button secondary" type="button" id="pauseRecording" hidden>Pause</button>
+          <button class="button danger" type="button" id="stopRecording" hidden>Stop &amp; save</button>
+          <button class="button secondary" type="button" id="downloadBackup" hidden>Download backup</button>
+        </div>
+
+        <p class="status-message" id="statusMessage" role="status" data-type="info">
+          Open the meeting first, then prepare the capture.
+        </p>
+      </section>
+
+      <section class="panel recovery" id="recoveryPanel" hidden aria-labelledby="recoveryTitle">
+        <div class="section-heading compact">
+          <h2 id="recoveryTitle">Interrupted recordings</h2>
+        </div>
+        <div class="recovery-list" id="recoveryList"></div>
+      </section>
+
+      <section class="panel complete" id="completePanel" hidden aria-labelledby="completeTitle">
+        <div class="section-heading compact">
+          <h2 id="completeTitle">Saved</h2>
+        </div>
+        <p id="completeSummary"></p>
+        <div class="actions end">
+          <button class="button primary" type="button" id="recordAnother">Prepare another</button>
+        </div>
+      </section>
+
+      <footer class="footnote">
+        <p id="pipNote">While recording, controls detach into a small floating window. For a browser meeting, share its tab with tab audio. For a desktop meeting app on Windows, share the screen with system audio.</p>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>
