@@ -27,5 +27,6 @@
 
 - The main artifact is audio, not video. The display video track is requested only because browsers require it for shared/tab audio and is never recorded.
 - `.webm + .json` is the core output contract.
+- The sidecar should explain important capture interruptions and user actions through a privacy-conscious event timeline.
 - Recording reliability and honest state reporting matter more than feature count.
 - The product may be open sourced as a personal quality artifact.

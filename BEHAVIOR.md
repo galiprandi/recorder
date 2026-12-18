@@ -8,10 +8,14 @@
 - MUST preserve the verified audio result when metadata writing fails
 
 ## Module: Metadata
+- MUST exclude timeline events beyond recovered media duration
+- MUST expose an empty timeline for legacy sessions without recorded events
 - MUST expose the schema version in every generated metadata document
 - MUST include recovery metadata only when a session was recovered
 - MUST keep durationSec consistent with durationMs in generated metadata
+- MUST preserve wall-clock and media positions in artifact timeline events
 - MUST preserve whether tab audio and microphone were captured in generated metadata
+- MUST use schema version 2 for timeline-aware metadata documents
 
 ## Module: Naming
 - MUST include second-precision local time in recording filenames

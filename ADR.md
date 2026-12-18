@@ -127,3 +127,47 @@ Treat verified audio as the primary artifact. If audio writing and byte verifica
 - (+) The UI tells the user exactly which part failed.
 - (−) Some sessions can exist without a valid sidecar and may require manual metadata reconstruction.
 - (−) Artifact consistency is best-effort rather than transactional.
+
+## ADR-007: Use browser automatic gain control with a lower manual gain default
+
+- Date: 2026-12-18
+- Status: Accepted
+
+### Context
+
+Real-world tests on the user's Windows machine showed that the microphone reached Chrome with a very low raw level. With browser automatic gain control disabled, even high manual amplification produced a quiet artifact. A mixed real-world test with automatic gain control enabled produced useful loudness without meaningful sustained clipping.
+
+### Decision
+
+Enable browser `autoGainControl` together with echo cancellation and noise suppression. Reduce the initial manual microphone trim default from +15 dB to +9 dB. Continue remembering the user's last selected gain locally as a preference.
+
+### Consequences
+
+- (+) Quiet laptop microphones are more likely to produce usable meeting artifacts.
+- (+) Manual gain becomes a trim rather than the sole mechanism making speech audible.
+- (+) The risk of extreme manual amplification is reduced for fresh browser profiles.
+- (−) Automatic gain control can pump or alter dynamics in ways outside the app's control.
+- (−) Recordings made before and after this change are not directly comparable in loudness.
+- (−) Existing browser profiles may keep a previously chosen manual gain because it is a user preference.
+
+## ADR-008: Record artifact-affecting events in a schema-v2 timeline
+
+- Date: 2026-12-18
+- Status: Accepted
+
+### Context
+
+The sidecar could show total active duration and start/end timestamps, but it could not explain gaps caused by pause/resume or changes in capture conditions. This made otherwise correct files harder to audit, especially when wall-clock duration differed from exported media duration.
+
+### Decision
+
+Move the sidecar to schema version 2 and add a `timeline` array. Record only events that affect or explain the artifact: recording start, pause, resume, microphone gain changes, input/source loss, browser-reported surface configuration changes, and stop requests. Each event carries both `at` (wall-clock timestamp) and `mediaMs` (position in the exported audio excluding pauses). Treat surface configuration changes as best-effort browser signals and do not add tab titles to timeline events. During recovery export, omit timeline entries beyond the last recoverable media position because they did not affect the exported artifact.
+
+### Consequences
+
+- (+) Pause gaps and level changes become auditable without inspecting the application journal.
+- (+) Downstream transcription and analysis can correlate content discontinuities with exported media positions.
+- (+) Recovery artifacts preserve the timeline events that were journaled before interruption.
+- (−) The metadata schema and test contract become more complex.
+- (−) Browser surface-change reporting remains incomplete and cannot be represented as a guaranteed tab-switch log.
+- (−) The timeline reveals user control behavior when the sidecar is shared, so it must remain limited in scope.

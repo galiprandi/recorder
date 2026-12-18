@@ -1,6 +1,15 @@
-export const METADATA_SCHEMA_VERSION = 1;
+export const METADATA_SCHEMA_VERSION = 2;
 export const APP_NAME = '🎙️ Recorder';
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
+
+export function timelineWithinDuration(timeline, durationMs) {
+  if (!Array.isArray(timeline)) return [];
+  const limit = Number(durationMs);
+  if (!Number.isFinite(limit)) return timeline.map((event) => ({ ...event }));
+  return timeline
+    .filter((event) => !Number.isFinite(event?.mediaMs) || event.mediaMs <= limit)
+    .map((event) => ({ ...event }));
+}
 
 export function buildMetadata({
   sessionId,
@@ -15,6 +24,7 @@ export function buildMetadata({
   capture,
   write,
   recovery = null,
+  timeline = [],
 }) {
   const duration = Math.max(0, Math.round(durationMs || 0));
   return {
@@ -54,6 +64,7 @@ export function buildMetadata({
       verifiedBytes: write?.verifiedBytes ?? fileBytes,
       completedAt: write?.completedAt || new Date().toISOString(),
     },
+    timeline: Array.isArray(timeline) ? timeline.map((event) => ({ ...event })) : [],
     recovery,
   };
 }

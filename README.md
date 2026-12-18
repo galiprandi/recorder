@@ -14,15 +14,17 @@ Each recording is saved as a pair of local files:
 ```
 
 - `.webm` — compressed Opus audio, mixing the microphone and shared tab/system audio.
-- `.json` — capture metadata: timestamps, duration, file size, microphone state, shared-audio state, source labels exposed by the browser, write verification, and recovery information when relevant.
+- `.json` — schema-versioned capture metadata: timestamps, duration, file size, microphone state, shared-audio state, source labels exposed by the browser, an artifact event timeline, write verification, and recovery information when relevant.
 
-The filename is timestamped to second precision and collision-safe. The metadata schema is versioned. Chrome’s live WebM muxer may omit embedded container duration metadata; the sidecar duration is authoritative, while players typically infer the media duration by reading the stream.
+The filename is timestamped to second precision and collision-safe. Chrome’s live WebM muxer may omit embedded container duration metadata; the sidecar duration is authoritative, while players typically infer the media duration by reading the stream.
+
+Metadata schema v2 includes a `timeline` array for events that affect or explain the audio artifact: recording start, pause, resume, microphone gain changes, input/source loss, browser-reported surface configuration changes, and stop requests. Each event carries `at` (wall-clock time) and `mediaMs` (position in the exported audio, excluding pauses). Surface changes are best-effort because browsers do not guarantee a distinct tab-switch notification, and tab titles are not added to the timeline. In a recovery export, timeline entries beyond the last recoverable media position are omitted because they did not affect the exported artifact.
 
 ## How it works
 
 1. **Choose a folder.** The first run asks for a destination using the File System Access API. The app remembers the folder handle in IndexedDB; the browser may still ask you to renew permission in a later session.
 2. **Prepare the capture.** Select the meeting tab, window, or screen in the browser picker. Browser security does not allow this selection to be remembered or automated. For a browser meeting, choose its tab and enable tab audio. For a desktop meeting app on Windows, choose the screen and enable system audio.
-3. **Check the meters.** The microphone and shared-audio meters show live input before recording starts. If the shared source has no audio track, the app says so before you commit.
+3. **Check the meters.** The microphone and shared-audio meters show live input before recording starts. If the shared source has no audio track, the app says so before you commit. Microphone capture uses browser echo cancellation, noise suppression, and automatic gain control; the manual gain control is an additional trim, initially +9 dB for a fresh browser profile and then remembered locally.
 4. **Start.** Controls detach into a Document Picture-in-Picture window when the browser supports it: elapsed time, live levels, pause/resume, and stop.
 5. **Stop & save.** The app finalizes the local journal, writes the audio file, verifies its byte size, and writes the sidecar metadata.
 

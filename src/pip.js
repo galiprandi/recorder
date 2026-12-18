@@ -53,6 +53,8 @@ export async function openControlDeck() {
     },
     setPaused(paused) {
       if (pipWindow.closed) return;
+      pipWindow.document.body.classList.toggle('is-paused', paused);
+      pipWindow.document.title = paused ? 'Paused — 🎙️ Recorder' : '🎙️ Recorder';
       this.pauseButton.textContent = paused ? 'Resume' : 'Pause';
       this.state.textContent = paused ? 'Paused' : 'Recording';
     },

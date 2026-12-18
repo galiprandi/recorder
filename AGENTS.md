@@ -17,6 +17,7 @@
 - Never claim a recording is saved before the final audio write has closed and byte verification has passed.
 - Keep OpenRouter or any transcription provider out of v1. Adding one is a privacy-boundary change and requires explicit opt-in design.
 - Keep artifacts deterministic: `.webm` audio plus schema-versioned `.json` sidecar.
+- Keep the metadata timeline limited to events that affect or explain the artifact. Do not turn it into UI analytics or add tab titles to timeline events.
 - Preserve the two-step user gesture flow: source selection/preflight first, recording start/PiP second.
 - Do not weaken the Content Security Policy without an ADR.
 

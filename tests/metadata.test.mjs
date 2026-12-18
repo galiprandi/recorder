@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMetadata, METADATA_SCHEMA_VERSION } from '../src/metadata.js';
+import { buildMetadata, METADATA_SCHEMA_VERSION, timelineWithinDuration } from '../src/metadata.js';
 
 const input = {
   sessionId: 'session-1',
@@ -41,6 +41,33 @@ test('Metadata', async (t) => {
     const metadata = buildMetadata(input);
     assert.equal(metadata.capture.tabAudio, true);
     assert.equal(metadata.capture.microphone, true);
+  });
+
+  await t.test('MUST use schema version 2 for timeline-aware metadata documents', () => {
+    assert.equal(METADATA_SCHEMA_VERSION, 2);
+  });
+
+  await t.test('MUST preserve wall-clock and media positions in artifact timeline events', () => {
+    const timeline = [
+      { type: 'recording-started', at: '2026-12-17T21:00:00.000Z', mediaMs: 0 },
+      { type: 'recording-paused', at: '2026-12-17T21:10:00.000Z', mediaMs: 600_000 },
+      { type: 'recording-resumed', at: '2026-12-17T21:12:00.000Z', mediaMs: 600_000, pauseMs: 120_000 },
+      { type: 'stop-requested', at: '2026-12-17T21:30:00.000Z', mediaMs: 1_800_000, reason: 'user' },
+    ];
+    assert.deepEqual(buildMetadata({ ...input, timeline }).timeline, timeline);
+  });
+
+  await t.test('MUST expose an empty timeline for legacy sessions without recorded events', () => {
+    assert.deepEqual(buildMetadata(input).timeline, []);
+  });
+
+  await t.test('MUST exclude timeline events beyond recovered media duration', () => {
+    const timeline = [
+      { type: 'recording-started', mediaMs: 0 },
+      { type: 'recording-paused', mediaMs: 4_900 },
+      { type: 'recording-resumed', mediaMs: 5_200 },
+    ];
+    assert.deepEqual(timelineWithinDuration(timeline, 5_000), timeline.slice(0, 2));
   });
 
   await t.test('MUST include recovery metadata only when a session was recovered', () => {

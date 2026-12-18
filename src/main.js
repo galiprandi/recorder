@@ -15,7 +15,7 @@ import {
   supportsFileSystemAccess,
   writeRecordingArtifacts,
 } from './fs-access.js';
-import { buildMetadata } from './metadata.js';
+import { buildMetadata, timelineWithinDuration } from './metadata.js';
 import { openControlDeck, supportsDocumentPiP } from './pip.js';
 import {
   dbToGain,
@@ -27,7 +27,7 @@ import {
 
 const AUDIO_BITRATE = 32_000;
 const TIMESLICE_MS = 5_000;
-const DEFAULT_MIC_GAIN_DB = 15;
+const DEFAULT_MIC_GAIN_DB = 9;
 const MIME_CANDIDATES = [
   'audio/webm;codecs=opus',
   'audio/webm',
@@ -48,6 +48,7 @@ const state = {
   startedMs: 0,
   pausedMs: 0,
   pauseStartedMs: 0,
+  finalElapsedMs: null,
   meterTimer: null,
   clockTimer: null,
   deck: null,
@@ -117,10 +118,25 @@ function storageReady() {
   return Boolean(state.dirHandle && state.dirPermission === 'granted');
 }
 
-function currentElapsedMs() {
+function currentElapsedMs(now = Date.now()) {
+  if (state.finalElapsedMs !== null) return state.finalElapsedMs;
   if (!state.startedMs) return 0;
-  const until = state.pauseStartedMs || Date.now();
+  const until = state.pauseStartedMs || now;
   return Math.max(0, until - state.startedMs - state.pausedMs);
+}
+
+function recordTimelineEvent(type, details = {}) {
+  if (!state.session) return null;
+  const event = {
+    ...details,
+    type,
+    at: details.at || new Date().toISOString(),
+    mediaMs: details.mediaMs ?? Math.round(currentElapsedMs()),
+  };
+  if (!Array.isArray(state.session.timeline)) state.session.timeline = [];
+  state.session.timeline.push(event);
+  void putSession(state.session).catch(() => {});
+  return event;
 }
 
 function phaseLabel() {
@@ -255,7 +271,13 @@ function updateMicGain() {
   } catch {
   }
   if (state.audio?.micGain) state.audio.micGain.gain.value = dbToGain(db);
-  if (state.session?.capture) state.session.capture.micGainDb = db;
+  if (state.session?.capture) {
+    const previousDb = state.session.capture.micGainDb;
+    if (previousDb !== db && ['recording', 'paused'].includes(state.phase)) {
+      recordTimelineEvent('mic-gain-changed', { fromDb: previousDb, toDb: db });
+    }
+    state.session.capture.micGainDb = db;
+  }
 }
 
 function savedMicGainDb() {
@@ -384,7 +406,7 @@ async function prepareCapture() {
       audio: {
         echoCancellation: true,
         noiseSuppression: true,
-        autoGainControl: false,
+        autoGainControl: true,
       },
     });
 
@@ -396,10 +418,9 @@ async function prepareCapture() {
 
     const videoTrack = displayStream.getVideoTracks()[0];
     videoTrack?.addEventListener('ended', handleDisplaySourceEnded, { once: true });
+    videoTrack?.addEventListener('configurationchange', handleSurfaceConfigurationChanged);
     displayStream.getAudioTracks()[0]?.addEventListener('ended', handleSharedAudioEnded, { once: true });
-    micStream.getAudioTracks()[0]?.addEventListener('ended', () => {
-      setNotice('The microphone track ended. Check the input device.', 'error');
-    });
+    micStream.getAudioTracks()[0]?.addEventListener('ended', handleMicrophoneEnded, { once: true });
 
     startMeterLoop();
     setPhase('prepared');
@@ -450,6 +471,7 @@ function stopMeterLoop() {
 
 function handleSharedAudioEnded() {
   if (!state.capture) return;
+  recordTimelineEvent('shared-audio-ended');
   state.capture.tabAudio = false;
   const endedAt = new Date().toISOString();
   if (state.session?.capture) state.session.capture.tabAudioEndedAt = endedAt;
@@ -461,7 +483,26 @@ function handleSharedAudioEnded() {
   );
 }
 
+function handleMicrophoneEnded() {
+  recordTimelineEvent('microphone-ended');
+  setNotice('The microphone track ended. Check the input device.', 'error');
+}
+
+function handleSurfaceConfigurationChanged() {
+  const videoTrack = state.capture?.displayStream?.getVideoTracks?.()[0];
+  const settings = videoTrack?.getSettings?.() || {};
+  if (settings.displaySurface && state.capture) {
+    state.capture.displaySurface = settings.displaySurface;
+    if (state.session?.capture) state.session.capture.displaySurface = settings.displaySurface;
+  }
+  recordTimelineEvent('surface-configuration-changed', {
+    displaySurface: settings.displaySurface || state.capture?.displaySurface || null,
+    detection: 'browser-event',
+  });
+}
+
 function handleDisplaySourceEnded() {
+  recordTimelineEvent('display-source-ended');
   if (['recording', 'paused'].includes(state.phase)) {
     setNotice('The shared source ended. Saving what was captured…', 'warning');
     void stopRecording('source-ended');
@@ -512,6 +553,7 @@ async function startRecording() {
       chunkCount: 0,
       bytes: 0,
       elapsedMsAtLastChunk: 0,
+      timeline: [],
       capture: {
         ...state.capture,
         displayStream: undefined,
@@ -524,6 +566,7 @@ async function startRecording() {
     state.startedMs = Date.now();
     state.pausedMs = 0;
     state.pauseStartedMs = 0;
+    state.finalElapsedMs = null;
     state.failedBlob = null;
     state.failedFileName = null;
     state.stopping = false;
@@ -550,6 +593,7 @@ async function startRecording() {
     };
 
     recorder.start(TIMESLICE_MS);
+    recordTimelineEvent('recording-started', { mediaMs: 0 });
     state.clockTimer = window.setInterval(() => {
       els.timerValue.textContent = formatDurationMs(currentElapsedMs());
       state.deck?.setTime(formatDurationMs(currentElapsedMs()));
@@ -578,15 +622,20 @@ function togglePause() {
   if (recorder.state === 'recording') {
     recorder.pause();
     state.pauseStartedMs = Date.now();
+    recordTimelineEvent('recording-paused');
     setPhase('paused');
+    setNotice('Paused. The capture sources remain open.', 'warning');
     state.deck?.setPaused(true);
     return;
   }
   if (recorder.state === 'paused') {
-    state.pausedMs += Date.now() - state.pauseStartedMs;
+    const pauseMs = Math.max(0, Date.now() - state.pauseStartedMs);
+    state.pausedMs += pauseMs;
     state.pauseStartedMs = 0;
     recorder.resume();
+    recordTimelineEvent('recording-resumed', { pauseMs: Math.round(pauseMs) });
     setPhase('recording');
+    setNotice('Recording. Keep this tab open until saving finishes.', 'success');
     state.deck?.setPaused(false);
   }
 }
@@ -596,12 +645,15 @@ async function stopRecording(reason = 'user') {
   if (!recorder || state.stopping) return;
   state.stopping = true;
 
+  const stopNow = Date.now();
   if (state.pauseStartedMs) {
-    state.pausedMs += Date.now() - state.pauseStartedMs;
+    state.pausedMs += stopNow - state.pauseStartedMs;
     state.pauseStartedMs = 0;
   }
-  const durationMs = currentElapsedMs();
-  const endedAt = new Date().toISOString();
+  const durationMs = currentElapsedMs(stopNow);
+  const endedAt = new Date(stopNow).toISOString();
+  state.finalElapsedMs = durationMs;
+  recordTimelineEvent('stop-requested', { at: endedAt, mediaMs: durationMs, reason });
   setPhase('saving');
 
   try {
@@ -643,6 +695,7 @@ async function stopRecording(reason = 'user') {
       capture,
       write: { status: 'pending' },
       recovery: reason === 'source-ended' ? { recovered: false, stopReason: reason } : null,
+      timeline: session.timeline,
     });
 
     const result = await writeRecordingArtifacts(
@@ -703,6 +756,7 @@ function cleanupAfterCaptureSession() {
   state.startedMs = 0;
   state.pausedMs = 0;
   state.pauseStartedMs = 0;
+  state.finalElapsedMs = null;
   state.deck?.close();
   state.deck = null;
   cleanupCapture();
@@ -804,6 +858,7 @@ async function recoverSession(sessionId) {
       bitrate: session.bitrate || AUDIO_BITRATE,
       capture: session.capture,
       write: { status: 'pending' },
+      timeline: timelineWithinDuration(session.timeline, durationMs),
       recovery: {
         recovered: true,
         originalStatus: session.status,
