@@ -71,7 +71,7 @@ function collectElements() {
     'chooseFolder', 'authorizeFolder', 'micGain', 'micGainValue', 'meterMic', 'meterTab',
     'tabWarning', 'prepareCapture', 'startRecording', 'pauseRecording', 'stopRecording',
     'statusMessage', 'recoveryPanel', 'recoveryList', 'completePanel', 'completeSummary',
-    'recordAnother', 'downloadBackup', 'pipNote', 'timerValue', 'destinationNote',
+    'recordAnother', 'downloadBackup', 'pipNote', 'timerValue', 'destinationNote', 'openControls',
   ]) els[id] = $(id);
 }
 
@@ -179,6 +179,8 @@ function render() {
   els.startRecording.disabled = !prepared || !storageReady();
   els.pauseRecording.hidden = !active;
   els.pauseRecording.textContent = state.phase === 'paused' ? 'Resume' : 'Pause';
+  const deckOpen = Boolean(state.deck?.window && !state.deck.window.closed);
+  els.openControls.hidden = !active || deckOpen || !supportsDocumentPiP();
   els.stopRecording.hidden = !active;
   els.timerValue.textContent = formatDurationMs(currentElapsedMs());
 
@@ -515,13 +517,24 @@ function handleDisplaySourceEnded() {
 
 async function installControlDeck() {
   try {
-    state.deck = await openControlDeck();
+    state.deck = await openControlDeck({ onClose: render });
     if (!state.deck) return;
     state.deck.pauseButton.addEventListener('click', togglePause);
     state.deck.stopButton.addEventListener('click', () => void stopRecording('user'));
+    state.deck.setPaused(state.phase === 'paused');
+    state.deck.setTime(formatDurationMs(currentElapsedMs()));
   } catch {
     state.deck = null;
   }
+}
+
+async function reopenControlDeck() {
+  if (!['recording', 'paused'].includes(state.phase)) return;
+  await installControlDeck();
+  if (!state.deck) {
+    setNotice('The floating controls could not be opened. The main controls remain available here.', 'warning');
+  }
+  render();
 }
 
 async function startRecording() {
@@ -902,6 +915,7 @@ function bindEvents() {
   els.prepareCapture.addEventListener('click', () => void prepareCapture());
   els.startRecording.addEventListener('click', () => void startRecording());
   els.pauseRecording.addEventListener('click', togglePause);
+  els.openControls.addEventListener('click', () => void reopenControlDeck());
   els.stopRecording.addEventListener('click', () => void stopRecording('user'));
   els.recordAnother.addEventListener('click', resetForAnother);
   els.downloadBackup.addEventListener('click', downloadBackup);

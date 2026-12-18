@@ -2,7 +2,7 @@ export function supportsDocumentPiP() {
   return 'documentPictureInPicture' in window;
 }
 
-export async function openControlDeck() {
+export async function openControlDeck({ onClose } = {}) {
   if (!supportsDocumentPiP()) return null;
 
   const existing = window.documentPictureInPicture.window;
@@ -70,6 +70,7 @@ export async function openControlDeck() {
 
   pipWindow.addEventListener('pagehide', () => {
     deck.window = null;
+    onClose?.();
   });
 
   return deck;
